@@ -1,20 +1,73 @@
-// Demo run of the E1 scheduler: 2 workers, mixed Plus/Regular orders, two orders for the same product, a repeated request ID.
+'use strict';
+
+// Demonstration of the E1 scheduler.
+// Scenarios: concurrent workers, priority orders, resource locking,
+// and duplicate request detection.
+
 const { OrderScheduler } = require('./e1/scheduler');
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const s = new OrderScheduler({ workers: 2 });
+
+// Utility function to introduce an asynchronous delay.
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Create a scheduler with two worker slots.
+const scheduler = new OrderScheduler({ workers: 2 });
+
+// Store execution logs for demonstration.
 const log = [];
-const job = (id, tier, key, ms) => s.submit({ requestId: id, tier, key, run: async () => {
-  log.push(`START ${id.padEnd(8)} ${tier.padEnd(7)} ${key}   (active=${s.active}, waiting=${s.queue.size})`); await sleep(ms); log.push(`END   ${id}`); return id; } });
+
+// Submit an order to the scheduler.
+const job = (id, tier, key, ms) => {
+  return scheduler.submit({
+    requestId: id,
+    tier,
+    key,
+
+    run: async () => {
+      // Log the start of order execution.
+      log.push(
+        `START ${id.padEnd(8)} ${tier.padEnd(7)} ${key}   (active=${scheduler.active}, waiting=${scheduler.queue.size})`
+      );
+
+      await sleep(ms);
+
+      // Log the completion of the order.
+      log.push(`END   ${id}`);
+
+      return id;
+    },
+  });
+};
+
+// Execute the demonstration asynchronously.
 (async () => {
   const jobs = [
     job('reg-A', 'REGULAR', 'product:1', 30),
     job('reg-B', 'REGULAR', 'product:2', 30),
-    job('reg-C', 'REGULAR', 'product:1', 10),   // same product as reg-A: must wait for it
+
+    // Same product as reg-A; must wait until reg-A finishes.
+    job('reg-C', 'REGULAR', 'product:1', 10),
+
     job('reg-D', 'REGULAR', 'product:3', 10),
-    job('plus-E', 'PLUS', 'product:4', 10),     // arrives last but is served before waiting Regular orders
+
+    // Arrives last but gets priority over waiting REGULAR orders.
+    job('plus-E', 'PLUS', 'product:4', 10),
   ];
-  try { await job('reg-A', 'REGULAR', 'product:1', 1); } catch (e) { log.push(`REJECT reg-A again -> ${e.name} ${e.status}: ${e.message}`); }
+
+  // Attempt to submit an already-used request ID.
+  try {
+    await job('reg-A', 'REGULAR', 'product:1', 1);
+  } catch (error) {
+    log.push(
+      `REJECT reg-A again -> ${error.name} ${error.status}: ${error.message}`
+    );
+  }
+
+  // Wait until all accepted orders have finished.
   await Promise.all(jobs);
+
+  // Display execution logs.
   console.log(log.join('\n'));
-  console.log('METRICS', JSON.stringify(s.metrics()));
+
+  // Display final scheduler performance metrics.
+  console.log('METRICS', JSON.stringify(scheduler.metrics()));
 })();
