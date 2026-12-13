@@ -129,3 +129,39 @@ test('metrics: average queue wait <= 2 s for 100 quick orders (NFR-03)', async (
   assert.ok(m.avgTurnaroundMs >= m.avgWaitMs);
   assert.equal(m.submitted, 100);
 });
+
+test('dedupe cleanup removes expired completed request IDs', () => {
+  const s = new OrderScheduler({ dedupeTtlMs: 1000, dedupeMax: 4 });
+
+  s.seen.set('expired', { state: 'DONE', at: Date.now() - 5000 });
+  s.seen.set('recent', { state: 'DONE', at: Date.now() });
+
+  s._forgetOld();
+
+  assert.equal(s.status('expired'), 'UNKNOWN');
+  assert.equal(s.status('recent'), 'DONE');
+});
+
+test('dedupe cleanup preserves expired queued and running requests', () => {
+  const s = new OrderScheduler({ dedupeTtlMs: 1000, dedupeMax: 4 });
+
+  s.seen.set('queued', { state: 'QUEUED', at: Date.now() - 5000 });
+  s.seen.set('running', { state: 'RUNNING', at: Date.now() - 5000 });
+
+  s._forgetOld();
+
+  assert.equal(s.status('queued'), 'QUEUED');
+  assert.equal(s.status('running'), 'RUNNING');
+});
+
+test('dedupe cleanup removes only one completed record at the memory limit', () => {
+  const s = new OrderScheduler({ dedupeMax: 4 });
+
+  for (let i = 0; i < 4; i++) {
+    s.seen.set(`request-${i}`, { state: 'DONE', at: Date.now() });
+  }
+
+  s._forgetOld();
+
+  assert.equal(s.seen.size, 3);
+});
