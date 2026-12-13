@@ -1,10 +1,26 @@
+
 'use strict';
-// Tunable constants for E1. The handbook fixes the targets (100 simultaneous requests, average wait <= 2 s);
-// the numbers below are defaults - agree them with your team and write the final values in your handbook.
+
+// Configuration settings for the E1 (OS Engine).
+// These values control how the scheduler processes incoming orders.
+
 module.exports = {
-  workers: Number(process.env.E1_WORKERS) || 4,              // how many orders may be processed at the same time ("worker threads")
-  queueCapacity: Number(process.env.E1_QUEUE_CAPACITY) || 500,      // waiting orders allowed before new ones are rejected (HTTP 503)
-  maxRetries: 1,           // a worker that hits a RetryableError puts the order back in the queue once
-  dedupeTtlMs: 10 * 60e3,  // a request ID is remembered this long so repeats are rejected
-  dedupeMax: 20000,        // safety cap on remembered request IDs
+  // Number of orders that can be processed simultaneously.
+  // Reads E1_WORKERS from environment variables; defaults to 4.
+  workers: Number(process.env.E1_WORKERS) || 4,
+
+  // Maximum number of orders allowed to wait in the queue.
+  // Reads E1_QUEUE_CAPACITY; defaults to 500.
+  queueCapacity: Number(process.env.E1_QUEUE_CAPACITY) || 500,
+
+  // Number of times a failed order can be retried.
+  // A RetryableError allows the order to be retried once.
+  maxRetries: 1,
+
+  // Time in milliseconds for which a request ID is remembered.
+  // 10 minutes = 10 × 60 × 1000 milliseconds.
+  dedupeTtlMs: 10 * 60 * 1000,
+
+  // Maximum number of request IDs stored to prevent excessive memory usage.
+  dedupeMax: 20000,
 };
