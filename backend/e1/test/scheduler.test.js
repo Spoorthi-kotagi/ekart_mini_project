@@ -165,3 +165,34 @@ test('dedupe cleanup removes only one completed record at the memory limit', () 
 
   assert.equal(s.seen.size, 3);
 });
+
+test('100 orders execute concurrently with 100 workers', async () => {
+  const s = new OrderScheduler({ workers: 100 });
+
+  let active = 0;
+  let peak = 0;
+  let release;
+
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+
+  const jobs = Array.from({ length: 100 }, (_, i) =>
+    s.submit(task(`parallel-${i}`, async () => {
+      active++;
+      peak = Math.max(peak, active);
+
+      await gate;
+
+      active--;
+    }))
+  );
+
+  assert.equal(peak, 100);
+
+  release();
+  await Promise.all(jobs);
+
+  assert.equal(s.metrics().maxActive, 100);
+  assert.equal(s.metrics().completed, 100);
+});
