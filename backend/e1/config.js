@@ -6,8 +6,8 @@
 
 module.exports = {
   // Number of orders that can be processed simultaneously.
-  // Reads E1_WORKERS from environment variables; defaults to 4.
-  workers: Number(process.env.E1_WORKERS) || 4,
+  // Reads E1_WORKERS from environment variables; defaults to 100.
+  workers: Number(process.env.E1_WORKERS) || 100,
 
   // Maximum number of orders allowed to wait in the queue.
   // Reads E1_QUEUE_CAPACITY; defaults to 500.
