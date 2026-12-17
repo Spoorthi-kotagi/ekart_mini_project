@@ -1,5 +1,7 @@
+// Imports React hooks used for state, references, side effects and performance optimization.
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 
+// Imports Material UI components used to build the application interface.
 import {
   Alert,
   Box,
@@ -8,6 +10,7 @@ import {
   Snackbar,
 } from "@mui/material";
 
+// Imports API functions and authentication utilities from the API module.
 import {
   authApi,
   cartApi,
@@ -19,564 +22,270 @@ import {
   saveAuthSession,
 } from "./api";
 
+// Imports the navigation bar component.
 import Navbar from "./components/Navbar";
+
+// Imports the login page component.
 import LoginPage from "./pages/LoginPage";
+
+// Imports the registration page component.
 import RegisterPage from "./pages/RegisterPage";
+
+// Imports the dashboard page component.
 import DashboardPage from "./pages/DashboardPage";
+
+// Imports the products page component.
 import ProductsPage from "./pages/ProductsPage";
+
+// Imports the shopping cart page component.
 import CartPage from "./pages/CartPage";
+
+// Imports the order placement page component.
 import PlaceOrderPage from "./pages/PlaceOrderPage";
+
+// Imports the customer's order history page component.
 import MyOrdersPage from "./pages/MyOrdersPage";
+
+// Imports the operations management page component.
 import OperationsPage from "./pages/OperationsPage";
 
+// Defines the application routes that require authentication.
 const PROTECTED_ROUTES = new Set([
-  "/dashboard",
-  "/products",
-  "/cart",
-  "/place-order",
-  "/orders",
-  "/operations",
+  "/dashboard", // Dashboard route.
+  "/products", // Products route.
+  "/cart", // Shopping cart route.
+  "/place-order", // Order placement route.
+  "/orders", // Order history route.
+  "/operations", // Operations management route.
 ]);
 
+// Defines a helper function to validate and normalize application routes.
 function normalizePath(rawPath, isAuthed, customer = null) {
+  // Removes trailing slashes and assigns "/" if the route is empty.
   const clean = (rawPath || "/").replace(/\/+$/, "") || "/";
+
+  // Checks whether the user is authenticated.
   if (!isAuthed) {
+    // Allows registration or redirects the user to the login page.
     return clean === "/register" ? "/register" : "/login";
   }
+
+  // Prevents customers without staff/admin privileges from accessing operations.
   if (clean === "/operations" && !isStaffOrAdmin(customer)) {
+    // Redirects unauthorized users to the dashboard.
     return "/dashboard";
   }
+
+  // Checks whether the requested route is a protected route.
   if (PROTECTED_ROUTES.has(clean)) {
+    // Returns the requested valid protected route.
     return clean;
   }
+
+  // Redirects unknown routes to the dashboard.
   return "/dashboard";
 }
 
+// Converts an array of cart items into a product-ID-to-quantity object.
 function itemsArrayToMap(items) {
+  // Creates an empty object to store product quantities.
   const map = {};
+
+  // Checks whether the provided cart items are an array.
   if (Array.isArray(items)) {
+    // Iterates through every item in the cart.
     for (const item of items) {
+      // Stores the numeric quantity using the product ID as the key.
       map[item.product_id] = Number(item.quantity);
     }
   }
+
+  // Returns the converted cart quantity object.
   return map;
 }
 
+// Defines and exports the main application component.
 export default function App() {
+  // Initializes authentication state using the saved browser session.
   const [auth, setAuth] = useState(() => loadSavedAuth());
+
+  // Initializes the current route using the saved authentication information.
   const [path, setPath] = useState(() => {
+    // Loads the previously saved authentication session.
     const saved = loadSavedAuth();
+
+    // Determines the initial route based on the URL and login status.
     return normalizePath(window.location.pathname, Boolean(saved?.token), saved?.customer);
   });
+
+  // Stores authentication-related notification messages.
   const [authNotice, setAuthNotice] = useState(null);
+
+  // Stores the products retrieved from the backend.
   const [products, setProducts] = useState([]);
+
+  // Tracks whether the product list is currently loading.
   const [productsLoading, setProductsLoading] = useState(false);
+
+  // Stores cart quantities using product IDs as keys.
   const [cartMap, setCartMap] = useState({});
+
+  // Stores the total number of orders belonging to the customer.
   const [ordersCount, setOrdersCount] = useState(null);
+
+  // Stores notification visibility, message, severity and cart button status.
   const [toast, setToast] = useState({ open: false, text: "", type: "info", showCartBtn: false });
 
+  // Creates a reference to the current authentication state.
   const authRef = useRef(auth);
 
+  // Synchronizes the authentication reference whenever authentication state changes.
   useEffect(() => {
+    // Updates the reference with the latest authentication information.
     authRef.current = auth;
-  }, [auth]);
+  }, [auth]); // Runs whenever authentication state changes.
 
+  // Creates a reusable function for displaying toast notifications.
   const showToast = useCallback((text, type = "info", showCartBtn = false) => {
+    // Updates the toast with the supplied message, severity and button visibility.
     setToast({ open: true, text, type, showCartBtn });
-  }, []);
+  }, []); // Keeps the callback reference stable.
 
+  // Defines the application navigation function.
   const navigate = useCallback((targetPath, { replace = false } = {}) => {
+    // Checks whether the current user has a valid authentication token.
     const isAuthed = Boolean(authRef.current?.token);
+
+    // Validates the requested route using the current authentication information.
     const next = normalizePath(targetPath, isAuthed, authRef.current?.customer);
 
+    // Checks whether the requested route differs from the current browser URL.
     if (window.location.pathname !== next) {
+      // Replaces the current browser history entry when replace is enabled.
       if (replace) window.history.replaceState({}, "", next);
+      // Otherwise, adds a new route to browser history.
       else window.history.pushState({}, "", next);
     }
 
+    // Updates the application's current route state.
     setPath(next);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }, []);
 
+    // Smoothly scrolls the browser window to the top.
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, []); // Keeps the navigation callback stable.
+
+  // Defines the logout function and its optional notification parameters.
   const handleLogout = useCallback(
     (noticeText = "You have been logged out.", noticeType = "info") => {
+      // Retrieves the currently stored authentication token.
       const currentToken = authRef.current?.token;
+
+      // Checks whether a token exists before sending the logout request.
       if (currentToken) {
+        // Sends the logout request to the backend and ignores request failures during cleanup.
         authApi.logout(currentToken).catch(() => {});
       }
+
+      // Clears the authentication session stored in the browser.
       clearAuthSession();
+
+      // Resets the authentication reference.
       authRef.current = null;
+
+      // Clears authentication state.
       setAuth(null);
+
+      // Clears all cart quantities.
       setCartMap({});
+
+      // Clears the currently loaded products.
       setProducts([]);
+
+      // Resets the order count.
       setOrdersCount(null);
+
+      // Displays the logout notification if a message is provided.
       setAuthNotice(noticeText ? { text: noticeText, type: noticeType } : null);
+
+      // Replaces the browser URL with the login route.
       window.history.replaceState({}, "", "/login");
+
+      // Updates the application route to the login page.
       setPath("/login");
     },
-    []
+    [] // Keeps the logout callback stable.
   );
 
-  // Sync browser URL on initial mount & protect against browser back/forward navigation
+  // Synchronizes the browser URL and protects Back/Forward navigation.
   useEffect(() => {
+    // Calculates the valid initial route using the current session.
     const initialNormalized = normalizePath(
       window.location.pathname,
       Boolean(authRef.current?.token),
       authRef.current?.customer
     );
 
+    // Checks whether the browser URL needs correction.
     if (window.location.pathname !== initialNormalized) {
+      // Replaces the browser URL with the valid route.
       window.history.replaceState({}, "", initialNormalized);
     }
 
+    // Handles browser Back and Forward navigation events.
     const onPopState = () => {
+      // Retrieves the saved authentication session.
       const saved = loadSavedAuth();
+
+      // Confirms that both the current and saved sessions contain a token.
       const isAuthed = Boolean(authRef.current?.token && saved?.token);
 
+      // Checks whether the authentication session has expired.
       if (!isAuthed && authRef.current) {
+        // Logs out the user and displays a session-expired warning.
         handleLogout("Session ended. Please log in again.", "warning");
-        return;
+        return; // Stops further navigation processing.
       }
 
+      // Validates the browser's current route.
       const next = normalizePath(window.location.pathname, isAuthed, authRef.current?.customer);
 
+      // Checks whether the current URL differs from the validated route.
       if (window.location.pathname !== next) {
+        // Replaces the invalid browser URL.
         window.history.replaceState({}, "", next);
       }
 
+      // Updates the application route.
       setPath(next);
     };
 
+    // Handles pages restored from the browser's back-forward cache.
     const onPageShow = (event) => {
+      // Checks whether the page was restored from the browser cache.
       if (event.persisted) {
+        // Loads the saved authentication session.
         const saved = loadSavedAuth();
+
+        // Checks whether the session is missing while authentication state exists.
         if (!saved && authRef.current) {
+          // Logs out the user because the session is no longer available.
           handleLogout("Session ended. Please log in again.", "warning");
         }
       }
     };
 
+    // Registers the browser Back/Forward navigation event listener.
     window.addEventListener("popstate", onPopState);
+
+    // Registers the browser page restoration event listener.
     window.addEventListener("pageshow", onPageShow);
 
+    // Returns the cleanup function when the effect is removed.
     return () => {
+      // Removes the Back/Forward navigation event listener.
       window.removeEventListener("popstate", onPopState);
+
+      // Removes the page restoration event listener.
       window.removeEventListener("pageshow", onPageShow);
     };
-  }, [handleLogout]);
-
-  const refreshProducts = useCallback(async () => {
-    setProductsLoading(true);
-
-    try {
-      const res = await productsApi.list();
-      setProducts(Array.isArray(res.data) ? res.data : []);
-    } catch {
-      showToast("Could not load products from the backend.", "error");
-    } finally {
-      setProductsLoading(false);
-    }
-  }, [showToast]);
-
-  const refreshOrdersCount = useCallback(async () => {
-    const token = authRef.current?.token;
-    if (!token) return;
-    try {
-      const ordRes = await ordersApi.mine(token);
-      setOrdersCount(Array.isArray(ordRes.data) ? ordRes.data.length : 0);
-    } catch {
-      // Non-critical count update
-    }
-  }, []);
-
-  const token = auth?.token;
-
-  useEffect(() => {
-    if (!token) return undefined;
-
-    let active = true;
-
-    (async () => {
-      try {
-        const meRes = await authApi.me(token);
-
-        if (!active) return;
-
-        if (meRes.data?.customer) {
-          const currentAuth = authRef.current;
-          if (
-            currentAuth &&
-            JSON.stringify(currentAuth.customer) !== JSON.stringify(meRes.data.customer)
-          ) {
-            const updated = { ...currentAuth, customer: meRes.data.customer };
-            saveAuthSession(updated);
-            authRef.current = updated;
-            setAuth(updated);
-          }
-        }
-
-        const [prodRes, cartRes, ordRes] = await Promise.allSettled([
-          productsApi.list(),
-          cartApi.get(token),
-          ordersApi.mine(token),
-        ]);
-
-        if (!active) return;
-
-        if (prodRes.status === "fulfilled") {
-          setProducts(Array.isArray(prodRes.value.data) ? prodRes.value.data : []);
-        }
-
-        if (cartRes.status === "fulfilled") {
-          setCartMap(itemsArrayToMap(cartRes.value.data));
-        } else if (cartRes.reason?.response?.status === 401) {
-          handleLogout("Your session expired. Please log in again.", "warning");
-          return;
-        }
-
-        if (ordRes.status === "fulfilled") {
-          setOrdersCount(Array.isArray(ordRes.value.data) ? ordRes.value.data.length : 0);
-        }
-      } catch (err) {
-        if (!active) return;
-
-        if (err.response?.status === 401) {
-          handleLogout("Your session expired. Please log in again.", "warning");
-        }
-      }
-    })();
-
-    return () => {
-      active = false;
-    };
-  }, [token, handleLogout]);
-
-  const handleLoginSuccess = (loginData) => {
-    saveAuthSession(loginData);
-    authRef.current = loginData;
-    setAuth(loginData);
-    setAuthNotice(null);
-    window.history.pushState({}, "", "/dashboard");
-    setPath("/dashboard");
-    showToast(`Welcome, ${loginData.customer.name}!`, "success");
-  };
-
-  const handleRegistered = (message) => {
-    setAuthNotice({ text: message, type: "success" });
-    window.history.pushState({}, "", "/login");
-    setPath("/login");
-  };
-
-  const handleAddToCart = async (product) => {
-    if (!auth?.token) {
-      handleLogout("Please log in to add products to your cart.", "warning");
-      return;
-    }
-
-    const stock = Number(product.stock_quantity);
-    const currentQty = cartMap[product.product_id] || 0;
-
-    if (stock <= 0) {
-      showToast("This product is currently out of stock.", "warning");
-      return;
-    }
-
-    if (currentQty + 1 > stock) {
-      showToast(`Cannot exceed available stock (${stock} available).`, "warning");
-      return;
-    }
-
-    try {
-      const res = await cartApi.addItem(auth.token, product.product_id, 1);
-      setCartMap(itemsArrayToMap(res.data.items));
-      showToast("This product has been selected successfully!", "success", true);
-    } catch (err) {
-      if (err.response?.status === 401) {
-        handleLogout("Your session expired. Please log in again.", "warning");
-        return;
-      }
-
-      showToast(err.response?.data?.message || "Could not add product to cart.", "error");
-    }
-  };
-
-  const handleSetCartQty = async (item, nextQty) => {
-    if (!auth?.token) return;
-
-    const stock = Number(item.stock_quantity);
-
-    if (nextQty > stock) {
-      showToast(`Cannot exceed available stock (${stock} available).`, "warning");
-      return;
-    }
-
-    try {
-      const res = await cartApi.setItemQty(auth.token, item.product_id, nextQty);
-      setCartMap(itemsArrayToMap(res.data.items));
-    } catch (err) {
-      if (err.response?.status === 401) {
-        handleLogout("Your session expired. Please log in again.", "warning");
-        return;
-      }
-
-      showToast(err.response?.data?.message || "Could not update cart quantity.", "error");
-    }
-  };
-
-  const handleRemoveCartItem = async (productId) => {
-    if (!auth?.token) return;
-
-    try {
-      const res = await cartApi.removeItem(auth.token, productId);
-      setCartMap(itemsArrayToMap(res.data.items));
-      showToast("Product removed from cart.", "info");
-    } catch (err) {
-      if (err.response?.status === 401) {
-        handleLogout("Your session expired. Please log in again.", "warning");
-        return;
-      }
-
-      showToast(err.response?.data?.message || "Could not remove product.", "error");
-    }
-  };
-
-  const handleOrderComplete = useCallback(
-    async (orderedProductIds) => {
-      if (!authRef.current?.token) return;
-
-      const token = authRef.current.token;
-
-      try {
-        if (orderedProductIds.length >= Object.keys(cartMap).length) {
-          await cartApi.clear(token);
-          setCartMap({});
-        } else {
-          for (const pid of orderedProductIds) {
-            await cartApi.removeItem(token, pid);
-          }
-
-          const updatedCart = await cartApi.get(token);
-          setCartMap(itemsArrayToMap(updatedCart.data));
-        }
-      } catch {
-        try {
-          const updatedCart = await cartApi.get(token);
-          setCartMap(itemsArrayToMap(updatedCart.data));
-        } catch {
-          setCartMap({});
-        }
-      }
-
-      await refreshProducts();
-      await refreshOrdersCount();
-    },
-    [cartMap, refreshProducts, refreshOrdersCount]
-  );
-
-  const cartItems = useMemo(
-    () =>
-      products
-        .filter((p) => (cartMap[p.product_id] || 0) > 0)
-        .map((p) => ({ ...p, qty: cartMap[p.product_id] })),
-    [products, cartMap]
-  );
-
-  const cartCount = useMemo(
-    () => cartItems.reduce((sum, item) => sum + item.qty, 0),
-    [cartItems]
-  );
-
-  const cartTotal = useMemo(
-    () => cartItems.reduce((sum, item) => sum + item.qty * Number(item.price), 0),
-    [cartItems]
-  );
-
-  const renderPage = () => {
-    if (!auth?.token) {
-      if (path === "/register") {
-        return (
-          <RegisterPage
-            onRegistered={handleRegistered}
-            onGoLogin={() => {
-              setAuthNotice(null);
-              navigate("/login");
-            }}
-          />
-        );
-      }
-
-      return (
-        <LoginPage
-          notice={authNotice}
-          onClearNotice={() => setAuthNotice(null)}
-          onLoginSuccess={handleLoginSuccess}
-          onGoRegister={() => {
-            setAuthNotice(null);
-            navigate("/register");
-          }}
-        />
-      );
-    }
-
-    switch (path) {
-      case "/products":
-        return (
-          <ProductsPage
-            products={products}
-            loading={productsLoading}
-            cartMap={cartMap}
-            cartCount={cartCount}
-            onAddToCart={handleAddToCart}
-            onRefresh={refreshProducts}
-            onNavigate={navigate}
-          />
-        );
-
-      case "/cart":
-        return (
-          <CartPage
-            customer={auth.customer}
-            cartItems={cartItems}
-            cartTotal={cartTotal}
-            onSetQty={handleSetCartQty}
-            onRemoveItem={handleRemoveCartItem}
-            onNavigate={navigate}
-          />
-        );
-
-      case "/place-order":
-        return (
-          <PlaceOrderPage
-            auth={auth}
-            cartItems={cartItems}
-            cartTotal={cartTotal}
-            onOrderComplete={handleOrderComplete}
-            onRefreshProducts={refreshProducts}
-            onNavigate={navigate}
-            onAuthError={() =>
-              handleLogout("Your session expired. Please log in again.", "warning")
-            }
-          />
-        );
-
-      case "/orders":
-        return (
-          <MyOrdersPage
-            auth={auth}
-            products={products}
-            onNavigate={navigate}
-            onOrdersChanged={async () => {
-              await refreshProducts();
-              await refreshOrdersCount();
-            }}
-            onAuthError={() =>
-              handleLogout("Your session expired. Please log in again.", "warning")
-            }
-          />
-        );
-
-      case "/operations":
-        if (isStaffOrAdmin(auth.customer)) {
-          return (
-            <OperationsPage
-              auth={auth}
-              onRefreshProducts={refreshProducts}
-              onAuthError={() =>
-                handleLogout("Your session expired. Please log in again.", "warning")
-              }
-            />
-          );
-        }
-        return (
-          <DashboardPage
-            token={auth.token}
-            customer={auth.customer}
-            products={products}
-            productsLoading={productsLoading}
-            cartMap={cartMap}
-            cartCount={cartCount}
-            cartTotal={cartTotal}
-            ordersCount={ordersCount}
-            onAddToCart={handleAddToCart}
-            onNavigate={navigate}
-          />
-        );
-
-      case "/dashboard":
-      default:
-        return (
-          <DashboardPage
-            token={auth.token}
-            customer={auth.customer}
-            products={products}
-            productsLoading={productsLoading}
-            cartMap={cartMap}
-            cartCount={cartCount}
-            cartTotal={cartTotal}
-            ordersCount={ordersCount}
-            onAddToCart={handleAddToCart}
-            onNavigate={navigate}
-          />
-        );
-    }
-  };
-
-  return (
-    <Box
-      sx={{
-        minHeight: "100vh",
-        bgcolor: "background.default",
-        display: "flex",
-        flexDirection: "column",
-      }}
-    >
-      {auth?.token ? (
-        <>
-          <Navbar
-            customer={auth.customer}
-            currentPath={path}
-            cartCount={cartCount}
-            onNavigate={navigate}
-            onLogout={() => handleLogout("You have been logged out successfully.", "info")}
-          />
-
-          <Container maxWidth="lg" sx={{ py: { xs: 3, md: 5 }, flexGrow: 1 }}>
-            {renderPage()}
-          </Container>
-        </>
-      ) : (
-        renderPage()
-      )}
-
-      <Snackbar
-        open={toast.open}
-        autoHideDuration={4000}
-        onClose={() => setToast((t) => ({ ...t, open: false }))}
-        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-      >
-        <Alert
-          severity={toast.type}
-          variant="filled"
-          onClose={() => setToast((t) => ({ ...t, open: false }))}
-          action={
-            toast.showCartBtn && auth?.token ? (
-              <Button
-                color="inherit"
-                size="small"
-                onClick={() => {
-                  setToast((t) => ({ ...t, open: false }));
-                  navigate("/cart");
-                }}
-              >
-                View Cart
-              </Button>
-            ) : null
-          }
-          sx={{ width: "100%", alignItems: "center" }}
-        >
-          {toast.text}
-        </Alert>
-      </Snackbar>
-    </Box>
-  );
-}
+  }, [handleLogout]); // Re-runs when the logout callback changes.
