@@ -1,22 +1,31 @@
+/* Apply these styles to every HTML element */
 *,
+
+/* Apply the same box-sizing rule to all elements before their content */
 *::before,
+
+/* Apply the same box-sizing rule to all elements after their content */
 *::after {
-  box-sizing: border-box;
+  box-sizing: border-box; /* Include padding and borders within the element's total width and height */
 }
 
+/* Apply styles to the main HTML document */
 html,
+
+/* Apply styles to the body of the webpage */
 body {
-  margin: 0;
-  padding: 0;
-  min-height: 100vh;
-  background-color: #f4f7fb;
-  color: #0f172a;
-  font-family: "Inter", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  -webkit-font-smoothing: antialiased;
+  margin: 0; /* Remove the default outer spacing */
+  padding: 0; /* Remove the default inner spacing */
+  min-height: 100vh; /* Ensure the page occupies at least the full viewport height */
+  background-color: #f4f7fb; /* Set a light background color */
+  color: #0f172a; /* Set the default text color to dark navy */
+  font-family: "Inter", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; /* Define the font family with fallback fonts */
+  -webkit-font-smoothing: antialiased; /* Improve font rendering in WebKit-based browsers */
 }
 
+/* Apply styles to the root element where the React application is rendered */
 #root {
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
+  min-height: 100vh; /* Ensure the React application occupies at least the full viewport height */
+  display: flex; /* Enable Flexbox layout */
+  flex-direction: column; /* Arrange child elements vertically */
 }
